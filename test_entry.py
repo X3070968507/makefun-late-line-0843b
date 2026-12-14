@@ -1,29 +1,40 @@
 #!/usr/bin/env python3
-"""Gate check: single line, 1-140 characters."""
-import os
+"""Local gate check for the late-excuse entry.
+
+Runs ``main.py`` the way the grader would, then inspects whatever file it
+produced: exactly one non-empty line, no longer than 140 characters.
+"""
+
 import subprocess
 import sys
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = Path(__file__).resolve().parent
 
 
-def find_output():
-    for path in ("/output/entry.txt", os.path.join(HERE, "output", "entry.txt"),
-                 os.path.join(os.getcwd(), "output", "entry.txt")):
-        if os.path.isfile(path):
-            return path
-    raise AssertionError("entry.txt not found in /output or ./output")
+def locate_entry():
+    """Find the entry file main.py just wrote, grader location first."""
+    places = [
+        Path("/output/entry.txt"),
+        HERE / "output" / "entry.txt",
+        Path.cwd() / "output" / "entry.txt",
+    ]
+    for place in places:
+        if place.is_file():
+            return place
+    raise AssertionError("main.py left no entry.txt in /output or ./output")
 
 
 def main():
-    subprocess.run([sys.executable, os.path.join(HERE, "main.py")],
-                   check=True, cwd=HERE)
-    text = open(find_output(), encoding="utf-8").read()
-    lines = [ln for ln in text.splitlines() if ln.strip()]
-    assert len(lines) == 1, f"expected exactly one line, got {len(lines)}"
+    subprocess.run(
+        [sys.executable, str(HERE / "main.py")], check=True, cwd=str(HERE)
+    )
+    raw = locate_entry().read_text(encoding="utf-8")
+    lines = [line for line in raw.splitlines() if line.strip()]
+    assert len(lines) == 1, "expected one line, found %d" % len(lines)
     line = lines[0].strip()
-    assert 1 <= len(line) <= 140, f"line must be 1-140 chars, got {len(line)}"
-    print(f"PASS single line, {len(line)} chars: {line}")
+    assert 1 <= len(line) <= 140, "line is %d chars, gate is 1-140" % len(line)
+    print("PASS single line, %d chars: %s" % (len(line), line))
 
 
 if __name__ == "__main__":

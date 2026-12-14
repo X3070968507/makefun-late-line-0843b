@@ -1,34 +1,71 @@
 #!/usr/bin/env python3
-"""The Funniest One-Line Excuse for Being Late.
+"""Emit the entry for 'The Funniest One-Line Excuse for Being Late'.
 
-Writes one short excuse line (1-140 characters, single line) to
-/output/entry.txt, falling back to ./output/entry.txt.
+The whole entry is a single sentence, the sort of text you would fire off
+to a manager or a friend while you are still stuck on the road.  This
+script sanity-checks that sentence against the contest gate (one line,
+between 1 and 140 characters, real content rather than blanks) and then
+drops it into the output folder the grader reads.
 """
-import os
 
-LINE = "Sorry I'm late — I left on time, but traffic chose today to become a group project."
+from pathlib import Path
+
+# Apology first, a believable cause second, and the joke saved for the
+# final words: gridlock reimagined as everybody else's slow teamwork.
+EXCUSE = (
+    "Sorry I'm late \u2014 I left on time, but traffic chose today "
+    "to become a group project."
+)
+
+MAX_LENGTH = 140
 
 
-def validate(line):
-    assert isinstance(line, str) and line.strip(), "line must be non-empty"
-    assert "\n" not in line and "\r" not in line, "line must be a single line"
-    assert 1 <= len(line) <= 140, f"line must be 1-140 chars, got {len(line)}"
-    return line
+def check_gate(text):
+    """Return ``text`` unchanged, or raise if it would fail the gate."""
+    if not isinstance(text, str):
+        raise TypeError("the excuse has to be text")
+    if not text.strip():
+        raise ValueError("the excuse cannot be blank")
+    if "\n" in text or "\r" in text:
+        raise ValueError("the excuse has to fit on one line")
+    if len(text) > MAX_LENGTH:
+        raise ValueError(
+            "the excuse is %d characters; the limit is %d"
+            % (len(text), MAX_LENGTH)
+        )
+    return text
+
+
+def candidate_folders():
+    """Yield output folders in order of preference.
+
+    The grader mounts ``/output``; when that is not writable (running the
+    script by hand, say) a folder beside the working directory is used
+    instead so a local run still produces something inspectable.
+    """
+    yield Path("/output")
+    yield Path.cwd() / "output"
+
+
+def write_entry(text):
+    """Write ``text`` plus a trailing newline; return the path used."""
+    last_error = None
+    for folder in candidate_folders():
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            destination = folder / "entry.txt"
+            destination.write_text(text + "\n", encoding="utf-8")
+        except OSError as error:  # folder not writable: try the next one
+            last_error = error
+            continue
+        return destination
+    raise OSError("nowhere writable to put entry.txt") from last_error
 
 
 def main():
-    line = validate(LINE)
-    for out_dir in ("/output", os.path.join(os.getcwd(), "output")):
-        try:
-            os.makedirs(out_dir, exist_ok=True)
-            path = os.path.join(out_dir, "entry.txt")
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write(line + "\n")
-            print(f"wrote {path} ({len(line)} chars): {line}")
-            return path
-        except OSError:
-            continue
-    raise OSError("could not write entry.txt to /output or ./output")
+    excuse = check_gate(EXCUSE)
+    written_to = write_entry(excuse)
+    print("wrote %s (%d chars): %s" % (written_to, len(excuse), excuse))
 
 
 if __name__ == "__main__":
